@@ -18,6 +18,7 @@ const Store = require('electron-store');
 const os = require('os');
 const { google } = require('googleapis');
 const subscription = require('./subscription');
+const { captureWebpageImage } = require('./webpage-capture');
 const { LICENSE_KEYS, migrateFromClipboardStore } = require('./license-store');
 
 // Get user's Screenshots directory or create one
@@ -285,89 +286,6 @@ async function waitForPageReady(webContents) {
       new Promise((resolve) => setTimeout(resolve, 3500))
     ]);
   } catch (_) {}
-}
-
-async function captureWebpageViaCdp(targetWindow, hiRes) {
-  const wc = targetWindow.webContents;
-  const wasAttached = wc.debugger.isAttached();
-  if (!wasAttached) {
-    try {
-      wc.debugger.attach('1.3');
-    } catch (_) {
-      wc.debugger.attach();
-    }
-  }
-  try {
-    const metrics = await wc.debugger.sendCommand('Page.getLayoutMetrics');
-    const content = metrics.cssContentSize || metrics.contentSize || {};
-    const width = Math.min(Math.max(Math.ceil(content.width || 1280), 800), hiRes ? 1920 : 1440);
-    const height = Math.min(Math.max(Math.ceil(content.height || 800), 600), hiRes ? 14000 : 10000);
-    await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
-      mobile: false,
-      width,
-      height,
-      deviceScaleFactor: 1,
-      screenWidth: width,
-      screenHeight: height
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const shot = await wc.debugger.sendCommand('Page.captureScreenshot', {
-      format: 'png',
-      fromSurface: true,
-      captureBeyondViewport: true
-    });
-    try { await wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride'); } catch (_) {}
-    if (!shot || !shot.data) return null;
-    return nativeImage.createFromBuffer(Buffer.from(shot.data, 'base64'));
-  } finally {
-    if (!wasAttached) {
-      try { if (wc.debugger.isAttached()) wc.debugger.detach(); } catch (_) {}
-    }
-  }
-}
-
-async function captureWebpageImage(targetWindow, hiRes) {
-  const wc = targetWindow.webContents;
-  await waitForPageReady(wc);
-  try {
-    await Promise.race([
-      wc.executeJavaScript(PREPARE_PAGE_FOR_CAPTURE_JS),
-      new Promise((resolve) => setTimeout(resolve, 1200))
-    ]);
-  } catch (_) {}
-
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const image = await captureWebpageViaCdp(targetWindow, hiRes);
-      if (isValidCaptureImage(image)) return image;
-    } catch (err) {
-      console.warn('CDP webpage capture attempt failed:', err && err.message);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
-  }
-
-  try {
-    const pageSize = await wc.executeJavaScript(`({
-      width: Math.max(document.documentElement.scrollWidth || 0, document.body.scrollWidth || 0, 800),
-      height: Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0, 600)
-    })`);
-    const widthCap = hiRes ? 1920 : 1440;
-    const heightCap = hiRes ? 14000 : 8000;
-    targetWindow.setContentSize(
-      Math.min(Math.max(pageSize.width, 800), widthCap),
-      Math.min(Math.max(pageSize.height, 600), heightCap)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const image = await wc.capturePage();
-    if (isValidCaptureImage(image)) return image;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const retry = await wc.capturePage();
-    if (isValidCaptureImage(retry)) return retry;
-  } catch (err) {
-    console.warn('Viewport webpage capture failed:', err && err.message);
-  }
-
-  throw new Error(WEBPAGE_CAPTURE_SORRY_MSG);
 }
 
 function makeDragIcon(filePath) {
@@ -702,7 +620,7 @@ async function captureScreenThumbnailForBounds(bounds) {
 
 function scaleCaptureForReadableSave(image, minHeight = 480) {
   const size = image.getSize();
-  if (!size.width || !size.height || size.height >= minHeight) {
+  if (!size.width || !size.height || size.height >= minHeight || size.width >= 600) {
     return image;
   }
   const scale = minHeight / size.height;
@@ -1906,10 +1824,29 @@ ipcMain.on('capture-selected-area', async (event, bounds) => {
       selectionWindow.hide();
     }
 
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise(resolve => setTimeout(resolve, bounds && bounds.shape === 'fullscreen' ? 280 : 100));
 
-    const { screenshot, cropRect } = await captureScreenThumbnailForBounds(bounds);
-    let croppedImage = screenshot.crop(cropRect);
+    let croppedImage;
+    let cropRect = null;
+    if (bounds && bounds.shape === 'fullscreen') {
+      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: {
+          width: display.size.width,
+          height: display.size.height
+        }
+      });
+      const source = sources.find((item) => String(item.display_id) === String(display.id)) || sources[0];
+      if (!source || source.thumbnail.isEmpty()) {
+        throw new Error('Could not capture the screen');
+      }
+      croppedImage = source.thumbnail;
+    } else {
+      const captured = await captureScreenThumbnailForBounds(bounds);
+      cropRect = captured.cropRect;
+      croppedImage = captured.screenshot.crop(cropRect);
+    }
 
     if (croppedImage && !croppedImage.isEmpty()) {
       // If a circular selection was requested, apply a circle mask
@@ -1923,10 +1860,11 @@ ipcMain.on('capture-selected-area', async (event, bounds) => {
           const localCenterY = Math.round((bounds.circle.cy - bounds.y) * scaleY);
           const radius = Math.max(1, Math.round(bounds.circle.r * Math.min(scaleX, scaleY)));
 
-          console.log(`Circle params: center(${localCenterX}, ${localCenterY}), radius=${radius}, crop=${cropRect.width}x${cropRect.height}`);
+          const size = croppedImage.getSize();
+          console.log(`Circle params: center(${localCenterX}, ${localCenterY}), radius=${radius}, crop=${size.width}x${size.height}`);
 
-          const w = cropRect.width;
-          const h = cropRect.height;
+          const w = size.width;
+          const h = size.height;
           const bmp = Buffer.from(croppedImage.toBitmap()); // This returns BGRA
           const r2 = radius * radius;
           
@@ -2140,14 +2078,13 @@ ipcMain.on('capture-full-webpage', async (event, urlInput) => {
     // Helper that performs the actual full-page capture for a given window
     const performFullPageCapture = async (targetWindow, targetUrl) => {
       console.log('Capturing full webpage...');
+      await waitForPageReady(targetWindow.webContents);
       let image = await captureWebpageImage(targetWindow, hiRes);
       if (!isValidCaptureImage(image)) {
         throw new Error(WEBPAGE_CAPTURE_SORRY_MSG);
       }
 
-      image = scaleCaptureForReadableSave(image);
-      
-      console.log('✓ Webpage captured successfully');
+      console.log('✓ Webpage captured successfully', image.getSize());
       
       // Generate filename and save
       const filename = generateScreenshotFilename().replace('Screenshot', 'Webpage');
@@ -2219,10 +2156,10 @@ ipcMain.on('capture-full-webpage', async (event, urlInput) => {
     if (interactive) {
       // Visible window so the user can log in
       // Enable nodeIntegration for this window to allow button communication
-      webpageWindow = new BrowserWindow({
-        width: 1200,
-        height: 800,
-        show: true,
+    webpageWindow = new BrowserWindow({
+      width: 1280,
+      height: 800,
+      show: true,
         icon: path.join(__dirname, 'icons', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
         frame: false,
         titleBarStyle: 'hidden',
@@ -2237,6 +2174,9 @@ ipcMain.on('capture-full-webpage', async (event, urlInput) => {
       // Branding
       try { app.setAppUserModelId('com.tilbi.app'); } catch (_) {}
       webpageWindow.setTitle('Tilbi Capture');
+      try {
+        webpageWindow.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+      } catch (_) {}
 
       // Helper to safely bring back main window
       const showMainWindow = () => {
@@ -2508,7 +2448,7 @@ ipcMain.on('capture-full-webpage', async (event, urlInput) => {
 
     // Non-interactive: hidden offscreen window
     webpageWindow = new BrowserWindow({
-      width: 1440,
+      width: 1280,
       height: 900,
       show: false,
       paintWhenInitiallyHidden: true,
@@ -2522,6 +2462,9 @@ ipcMain.on('capture-full-webpage', async (event, urlInput) => {
         offscreen: false
       }
     });
+    try {
+      webpageWindow.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+    } catch (_) {}
 
     // Load the webpage
     console.log('Loading URL...');
