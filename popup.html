@@ -1320,7 +1320,7 @@
       direction: ltr !important;
       transition: background-color 0.3s ease;
       position: relative;
-      z-index: 1000; /* Ensure header stays above footer/bottom bar */
+      z-index: 500000; /* Stay above settings so the window X still closes the app */
     }
     
     .header .left-section {
@@ -3442,7 +3442,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
     /* Preferences Dialog Styles */
     .preferences-overlay {
       position: fixed;
-      top: 0;
+      top: 48px;
       left: 0;
       right: 0;
       bottom: 0;
@@ -3491,19 +3491,29 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       font-weight: bold !important;
     }
 
-    .preferences-close {
+    .preferences-close,
+    #loginner-settings-close {
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
       color: #ffffff !important;
       cursor: pointer !important;
       padding: 0 !important;
-      margin: 0 12px 0 0 !important;
-      font-size: 14px !important;
+      margin: 0 !important;
+      font-size: 18px !important;
       line-height: 1 !important;
       font-weight: 700 !important;
-      width: auto !important;
-      height: auto !important;
+      width: 32px !important;
+      height: 32px !important;
+      min-width: 32px !important;
+      min-height: 32px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      position: relative !important;
+      z-index: 5 !important;
+      -webkit-app-region: no-drag !important;
+      pointer-events: auto !important;
     }
 
     .preferences-content {
@@ -3556,6 +3566,18 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       align-items: center;
       justify-content: center;
       cursor: pointer;
+    }
+    .preferences-dialog .preferences-close {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      width: 32px !important;
+      height: 32px !important;
+      min-width: 32px !important;
+      min-height: 32px !important;
+      font-size: 18px !important;
+      -webkit-app-region: no-drag !important;
+      pointer-events: auto !important;
     }
 
     /* Help & Manual section uses light card → restore dark text for readability */
@@ -4648,10 +4670,10 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
          </div>
 
          <!-- Settings Modal Overlay -->
-         <div id="loginner-settings-modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); z-index: 1000;"></div>
+         <div id="loginner-settings-modal-overlay" style="display: none; position: fixed; top: 48px; left: 0; width: 100%; height: calc(100% - 48px); background: rgba(0, 0, 0, 0.7); z-index: 1000;"></div>
 
          <!-- Settings Overlay - Integrated into LOGINNER tab -->
-          <div id="loginner-settings-overlay" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 98%; max-width: 2400px; max-height: calc(100vh - 40px); background: #1e3a8a; z-index: 1001; border-radius: 20px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); overflow: hidden; -webkit-app-region: no-drag; pointer-events: auto;">
+          <div id="loginner-settings-overlay" style="display: none; position: fixed; top: 56px; left: 8px; right: 8px; bottom: 8px; width: auto; transform: none; max-height: none; background: #1e3a8a; z-index: 1001; border-radius: 20px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); overflow: hidden; -webkit-app-region: no-drag; pointer-events: auto;">
           <div style="border-radius: 20px; width: 100%; height: 100%; display: flex; flex-direction: column;">
             <!-- Header -->
             <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.2); background: #1e3a8a;">
@@ -4659,7 +4681,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
                 <span class="material-icons" style="color: white; font-size: 18px;">settings</span>
                 <h2 style="color: white; font-weight: bold; font-size: 14px; margin: 0;">Settings</h2>
               </div>
-              <button id="loginner-settings-close" style="background: transparent !important; border: none !important; box-shadow: none !important; color: #ffffff !important; cursor: pointer; padding: 0 !important; margin: 0 12px 0 0; font-size: 14px; line-height: 1; font-weight: 700; width: auto; height: auto;">✕</button>
+              <button type="button" id="loginner-settings-close" style="-webkit-app-region: no-drag; pointer-events: auto;">✕</button>
             </div>
             
             <!-- Content -->
@@ -8936,7 +8958,11 @@ searchInput.disabled = true;
       };
     }
 
-    closePreferences.addEventListener('click', hidePreferences);
+    closePreferences.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hidePreferences();
+    });
 
     preferencesOverlay.addEventListener('click', (e) => {
       if (e.target === preferencesOverlay) {
@@ -8944,10 +8970,19 @@ searchInput.disabled = true;
       }
     });
 
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#closePreferences')) {
+        e.preventDefault();
+        e.stopPropagation();
+        hidePreferences();
+      }
+    }, true);
+
     // Close preferences on Escape key
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         hidePreferences();
+        if (typeof closeSettingsModal === 'function') closeSettingsModal();
       }
     });
 
@@ -12095,24 +12130,17 @@ searchInput.disabled = true;
       }
       
       if (settingsCloseBtn) {
-        settingsCloseBtn.onclick = () => {
-          const overlay = document.getElementById('loginner-settings-overlay');
-          const modalOverlay = document.getElementById('loginner-settings-modal-overlay');
-          if (overlay) {
-            overlay.style.display = 'none';
-          }
-          if (modalOverlay) modalOverlay.style.display = 'none';
+        settingsCloseBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSettingsModal();
         };
       }
       
       // Overlay click to close settings
       const settingsOverlay = document.getElementById('loginner-settings-modal-overlay');
       if (settingsOverlay) {
-        settingsOverlay.onclick = () => {
-          const overlay = document.getElementById('loginner-settings-overlay');
-          if (overlay) overlay.style.display = 'none';
-          settingsOverlay.style.display = 'none';
-        };
+        settingsOverlay.onclick = () => closeSettingsModal();
       }
       
         // Update button states
@@ -13367,6 +13395,24 @@ searchInput.disabled = true;
       });
     }
 
+    function closeSettingsModal() {
+      const overlay = document.getElementById('loginner-settings-overlay');
+      const modalOverlay = document.getElementById('loginner-settings-modal-overlay');
+      if (overlay) overlay.style.display = 'none';
+      if (modalOverlay) modalOverlay.style.display = 'none';
+      const header = document.querySelector('.header');
+      if (header) header.style.webkitAppRegion = 'drag';
+    }
+    window.closeSettingsModal = closeSettingsModal;
+
+    document.addEventListener('click', (e) => {
+      const hit = e.target && e.target.closest && e.target.closest('#loginner-settings-close');
+      if (!hit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeSettingsModal();
+    }, true);
+
     function showSettingsModal() {
       mountLoginnerSettingsToBody();
 
@@ -13382,9 +13428,19 @@ searchInput.disabled = true;
       
       // Toggle settings overlay
       if (overlay.style.display === 'block') {
-        overlay.style.display = 'none';
-        if (modalOverlay) modalOverlay.style.display = 'none';
+        closeSettingsModal();
         return;
+      }
+
+      const header = document.querySelector('.header');
+      if (header) header.style.webkitAppRegion = 'no-drag';
+      const settingsClose = document.getElementById('loginner-settings-close');
+      if (settingsClose) {
+        settingsClose.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSettingsModal();
+        };
       }
       
       if (modalOverlay) modalOverlay.style.display = 'block';
