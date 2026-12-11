@@ -8958,6 +8958,15 @@ searchInput.disabled = true;
       };
     }
 
+    const settingsCloseNow = document.getElementById('loginner-settings-close');
+    if (settingsCloseNow) {
+      settingsCloseNow.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSettingsModal();
+      });
+    }
+
     closePreferences.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
