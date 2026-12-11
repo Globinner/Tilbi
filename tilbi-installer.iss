@@ -3,7 +3,7 @@
 ; REQUIRED: Run 'npm run build' first to create dist\win-unpacked\
 
 #define MyAppName "Tilbi"
-#define MyAppVersion "1.1.8"
+#define MyAppVersion "1.1.9"
 #define MyAppPublisher "Globinner"
 #define MyAppURL "https://www.globinner.com"
 #define MyAppExeName "Tilbi.exe"
@@ -73,7 +73,9 @@ Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#MyAppName}"; Fil
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startupicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall
+; Silent updates skip the finish-page checkbox, so this entry launches Tilbi only in silent mode.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -96,7 +98,14 @@ var
   BadNames: array of String;
   LooseApp: String;
   I: Integer;
+  ResultCode: Integer;
 begin
+  if CurStep = ssInstall then
+  begin
+    { Close the running app so app.asar can be replaced. Do not touch AppData. }
+    Exec('taskkill.exe', '/F /IM Tilbi.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1200);
+  end;
   if CurStep = ssPostInstall then
   begin
     LooseApp := ExpandConstant('{app}\resources\app');

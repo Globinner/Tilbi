@@ -518,16 +518,31 @@ function runDownloadedInstallerAndQuit() {
 
   for (const installerPath of candidates) {
     if (!fs.existsSync(installerPath)) continue;
-    spawn(
-      installerPath,
-      ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS', '/NORESTART'],
-      {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: false
-      }
-    ).unref();
-    setTimeout(() => app.exit(0), 800);
+    const helperDir = path.join(app.getPath('temp'), 'tilbi-updater');
+    fs.mkdirSync(helperDir, { recursive: true });
+    const helperPath = path.join(helperDir, 'apply-update.cmd');
+    const quotedInstaller = `"${String(installerPath).replace(/"/g, '')}"`;
+    fs.writeFileSync(helperPath, [
+      '@echo off',
+      'timeout /t 1 /nobreak >nul',
+      'taskkill /F /IM Tilbi.exe /T >nul 2>&1',
+      ':waitloop',
+      'tasklist /FI "IMAGENAME eq Tilbi.exe" | find /I "Tilbi.exe" >nul',
+      'if not errorlevel 1 (',
+      '  timeout /t 1 /nobreak >nul',
+      '  goto waitloop',
+      ')',
+      `start "" /wait ${quotedInstaller} /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTART`
+    ].join('\r\n'), 'utf8');
+    spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', helperPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    }).unref();
+    setTimeout(() => {
+      try { app.releaseSingleInstanceLock(); } catch (_) {}
+      app.exit(0);
+    }, 500);
     return true;
   }
   return false;
