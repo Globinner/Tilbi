@@ -413,7 +413,7 @@ function resolveUpdateCheckFailure(err) {
     return { status: 'not-available', message: UPDATE_UP_TO_DATE_MSG };
   }
   if (/app-update\.yml/i.test(raw) || /ENOENT/i.test(raw)) {
-    return { status: 'error', message: 'One-time fix needed: click Download Update below, then Restart & Install.' };
+    return { status: 'checking', message: 'Downloading the update. Click Yes when Windows asks for permission.' };
   }
   if (/net::|network|ENOTFOUND|ETIMEDOUT|ECONNREFUSED/i.test(raw)) {
     return { status: 'error', message: 'Could not reach the update server. Check your internet connection.' };
@@ -518,31 +518,24 @@ function runDownloadedInstallerAndQuit() {
 
   for (const installerPath of candidates) {
     if (!fs.existsSync(installerPath)) continue;
-    const helperDir = path.join(app.getPath('temp'), 'tilbi-updater');
-    fs.mkdirSync(helperDir, { recursive: true });
-    const helperPath = path.join(helperDir, 'apply-update.cmd');
-    const quotedInstaller = `"${String(installerPath).replace(/"/g, '')}"`;
-    fs.writeFileSync(helperPath, [
-      '@echo off',
-      'timeout /t 1 /nobreak >nul',
-      'taskkill /F /IM Tilbi.exe /T >nul 2>&1',
-      ':waitloop',
-      'tasklist /FI "IMAGENAME eq Tilbi.exe" | find /I "Tilbi.exe" >nul',
-      'if not errorlevel 1 (',
-      '  timeout /t 1 /nobreak >nul',
-      '  goto waitloop',
-      ')',
-      `start "" /wait ${quotedInstaller} /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTART`
-    ].join('\r\n'), 'utf8');
-    spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', helperPath], {
+    const safePath = String(installerPath).replace(/'/g, "''");
+    const command = [
+      'try {',
+      `  Start-Process -FilePath '${safePath}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS','/FORCECLOSEAPPLICATIONS','/NORESTART' -Verb RunAs -Wait`,
+      '} catch {',
+      '  exit 1',
+      '}'
+    ].join(' ');
+    spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {
       detached: true,
       stdio: 'ignore',
       windowsHide: false
     }).unref();
-    setTimeout(() => {
-      try { app.releaseSingleInstanceLock(); } catch (_) {}
-      app.exit(0);
-    }, 500);
+    sendUpdateStatus(
+      'available',
+      'Click Yes on the Windows permission window. Tilbi will close and open again. Your saved items stay.',
+      updateStatusTarget
+    );
     return true;
   }
   return false;
@@ -4180,6 +4173,19 @@ if (autoUpdater) {
 
   autoUpdater.on('error', (err) => {
     console.log('Error in auto-updater:', err);
+    const raw = (err && err.message) ? err.message : '';
+    if (/app-update\.yml/i.test(raw) || /ENOENT/i.test(raw)) {
+      sendUpdateStatus('checking', 'Downloading the update. Click Yes when Windows asks for permission.', updateStatusTarget);
+      downloadLatestInstaller().then((installerPath) => {
+        downloadedUpdateFile = installerPath;
+        runDownloadedInstallerAndQuit();
+      }).catch((downloadErr) => {
+        console.error('Installer download failed:', downloadErr);
+        sendUpdateStatus('error', 'Could not download the update. Check your internet connection.', updateStatusTarget);
+        updateStatusTarget = null;
+      });
+      return;
+    }
     const result = resolveUpdateCheckFailure(err);
     sendUpdateStatus(result.status, result.message, updateStatusTarget);
     updateStatusTarget = null;
@@ -4198,7 +4204,7 @@ if (autoUpdater) {
     console.log('Update downloaded:', info);
     downloadedUpdateFile = (info && (info.downloadedFile || info.path)) || downloadedUpdateFile;
     const version = info && info.version ? ` v${info.version}` : '';
-    sendUpdateStatus('downloaded', `Installing update${version}… Tilbi will restart.`, updateStatusTarget);
+    sendUpdateStatus('available', 'Click Yes on the Windows permission window. Tilbi will close and open again. Your saved items stay.', updateStatusTarget);
     runDownloadedInstallerAndQuit();
   });
 }
@@ -4282,7 +4288,7 @@ function startInstallerDownload(event, installWhenReady) {
   })
     .then((installerPath) => {
       downloadedUpdateFile = installerPath;
-      sendUpdateStatus('downloaded', 'Installing update… Tilbi will restart.', updateStatusTarget);
+      sendUpdateStatus('available', 'Click Yes on the Windows permission window. Tilbi will close and open again. Your saved items stay.', updateStatusTarget);
       if (installWhenReady) {
         if (!runDownloadedInstallerAndQuit()) {
           sendUpdateStatus('error', 'Could not start the installer. Run Tilbi-Setup.exe from your Downloads folder.', updateStatusTarget);

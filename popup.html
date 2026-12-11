@@ -8831,7 +8831,7 @@ searchInput.disabled = true;
         case 'downloaded':
           if (updateNowBtn) {
             updateNowBtn.style.display = 'inline-block';
-            updateNowBtn.textContent = 'Restart & Install';
+            updateNowBtn.textContent = 'Install update';
             updateNowBtn.onclick = () => ipcRenderer.send('install-update');
           }
           break;
