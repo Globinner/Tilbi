@@ -97,22 +97,28 @@ async function captureWebpageImage(targetWindow, hiRes) {
   if (!wc || wc.isDestroyed()) throw new Error('Page closed before capture');
 
   await evalPage(wc, PREPARE_PAGE_JS, true);
-  await delay(150);
+  await delay(80);
+
+  const layoutWidth = hiRes ? 1600 : 1440;
+  const layoutHeight = 900;
+  try { wc.setZoomFactor(1); } catch (_) {}
+  try { targetWindow.setContentSize(layoutWidth, layoutHeight); } catch (_) {}
+  await delay(120);
+  const screenScale = Number(await evalPage(wc, 'window.devicePixelRatio || 1', 1)) || 1;
+  if (screenScale < 1.75) {
+    try { wc.setZoomFactor(2); } catch (_) {}
+    try { targetWindow.setContentSize(layoutWidth * 2, layoutHeight * 2); } catch (_) {}
+    await delay(160);
+  }
 
   const first = await evalPage(wc, `({
     width: Math.max(document.documentElement.scrollWidth || 0, (document.body && document.body.scrollWidth) || 0, 800),
     height: Math.max(document.documentElement.scrollHeight || 0, (document.body && document.body.scrollHeight) || 0, 600),
     view: window.innerHeight || 700
-  })`, { width: 1200, height: 800, view: 700 });
-
-  const maxCssWidth = hiRes ? 1600 : 1280;
-  const cssWidth = Math.min(Math.max(Math.ceil(first.width) || 1000, 900), maxCssWidth);
-  const viewCss = Math.min(Math.max(Math.ceil(first.view) || 800, 640), 960);
-  try { targetWindow.setContentSize(cssWidth, viewCss); } catch (_) {}
-  await delay(200);
+  })`, { width: layoutWidth, height: 5000, view: layoutHeight });
 
   let pageHeight = Math.max(600, Math.ceil(first.height) || 600);
-  let view = viewCss;
+  let view = layoutHeight;
   const readMetrics = async () => evalPage(wc, `({
     height: Math.max(document.documentElement.scrollHeight || 0, (document.body && document.body.scrollHeight) || 0, 600),
     view: window.innerHeight || 700,
@@ -121,9 +127,9 @@ async function captureWebpageImage(targetWindow, hiRes) {
 
   let metrics = await readMetrics();
   pageHeight = Math.max(pageHeight, Math.ceil(metrics.height) || 0);
-  view = Math.max(200, Math.ceil(metrics.view) || viewCss);
+  view = Math.max(200, Math.ceil(metrics.view) || layoutHeight);
 
-  const maxDeviceHeight = hiRes ? 22000 : 16000;
+  const maxDeviceHeight = hiRes ? 28000 : 24000;
   let y = 0;
   let steps = 0;
   while (y < pageHeight && steps < 30) {

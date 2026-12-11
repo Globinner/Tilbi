@@ -3781,10 +3781,26 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
     .billing-get-latest-btn { background: #5b21b6; }
     .billing-message.is-error { color: #fca5a5 !important; }
     .billing-message.is-ok { color: #86efac !important; }
+    .preferences-dialog .billing-section.is-active-plan .billing-coupon-row,
+    .preferences-dialog .billing-section.is-active-plan .billing-update-row,
+    .preferences-dialog .billing-section.is-active-plan .billing-plan-grid,
+    .preferences-dialog .billing-section.is-active-plan .billing-auth-signed-out,
+    .preferences-dialog .billing-section.is-active-plan .billing-auth-signed-in,
+    #license-paywall .billing-section.is-active-plan .billing-coupon-row,
+    #license-paywall .billing-section.is-active-plan .billing-update-row,
+    #license-paywall .billing-section.is-active-plan .billing-plan-grid,
+    #license-paywall .billing-section.is-active-plan .billing-auth-signed-out,
+    #license-paywall .billing-section.is-active-plan .billing-auth-signed-in,
+    #loginner-settings-overlay .billing-section.is-active-plan .billing-coupon-row,
+    #loginner-settings-overlay .billing-section.is-active-plan .billing-update-row,
+    #loginner-settings-overlay .billing-section.is-active-plan .billing-plan-grid,
+    #loginner-settings-overlay .billing-section.is-active-plan .billing-auth-signed-out,
+    #loginner-settings-overlay .billing-section.is-active-plan .billing-auth-signed-in,
     .billing-section.is-active-plan .billing-coupon-row,
     .billing-section.is-active-plan .billing-update-row,
     .billing-section.is-active-plan .billing-plan-grid,
-    .billing-section.is-active-plan .billing-auth-signed-out {
+    .billing-section.is-active-plan .billing-auth-signed-out,
+    .billing-section.is-active-plan .billing-auth-signed-in {
       display: none !important;
     }
     .billing-manage-row {
@@ -5355,13 +5371,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
             <button id="update-now-btn" style="padding: 8px 16px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; display: none;">
               Update Now
             </button>
-            <button id="download-installer-btn" type="button" style="padding: 8px 16px; background: #5b21b6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px;">
-              Download Update
-            </button>
           </div>
-          <p style="font-size: 12px; color: rgba(226, 232, 240, 0.8); margin: 0 0 8px 0;">
-            Check for Updates looks for a new version. Download Update installs it and restarts Tilbi automatically.
-          </p>
           <div id="update-status" style="padding: 8px; border-radius: 4px; font-size: 14px; display: none; margin-top: 10px; min-height: 20px;">
             <span id="update-status-text"></span>
           </div>
@@ -8401,6 +8411,10 @@ searchInput.disabled = true;
       if (manageRow) manageRow.style.display = 'none';
       if (resumeBtn) resumeBtn.style.display = 'none';
       root.classList.remove('is-active-plan');
+      ['.billing-coupon-row', '.billing-update-row', '.billing-plan-grid', '.billing-auth-signed-out', '.billing-auth-signed-in'].forEach((sel) => {
+        const node = root.querySelector(sel);
+        if (node) node.style.removeProperty('display');
+      });
 
       const authenticated = !!(account && account.authenticated);
       if (signedOut) signedOut.style.display = authenticated ? 'none' : 'block';
@@ -8411,6 +8425,10 @@ searchInput.disabled = true;
 
       if (hasActiveAccess(sub)) {
         root.classList.add('is-active-plan');
+        ['.billing-coupon-row', '.billing-update-row', '.billing-plan-grid', '.billing-auth-signed-out', '.billing-auth-signed-in'].forEach((sel) => {
+          const node = root.querySelector(sel);
+          if (node) node.style.setProperty('display', 'none', 'important');
+        });
         const providerLabel = sub.provider === 'paypal'
           ? 'PayPal'
           : (sub.provider === 'coupon' ? 'coupon' : 'Card (Stripe)');
@@ -8881,13 +8899,6 @@ searchInput.disabled = true;
       }
       if (updateNowBtn) {
         updateNowBtn.addEventListener('click', () => {
-          showUpdateStatus('checking', 'Downloading latest Tilbi...');
-          ipcRenderer.send('download-and-install');
-        });
-      }
-      const downloadInstallerBtn = document.getElementById('download-installer-btn');
-      if (downloadInstallerBtn) {
-        downloadInstallerBtn.addEventListener('click', () => {
           showUpdateStatus('checking', 'Downloading latest Tilbi...');
           ipcRenderer.send('download-and-install');
         });
