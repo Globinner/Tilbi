@@ -555,7 +555,8 @@ let clipboardWindow = null;
 let selectionWindow = null;
 let editorWindow = null;
 let isScreenshotMode = false;
-let wasMinimizedForTaskbarCamera = false; // kept only to ignore stale restore-capture behavior
+let wasMinimizedForTaskbarCamera = false;
+let suppressTaskbarCapture = false;
 
 function getCaptureWindowBounds() {
   const displays = screen.getAllDisplays();
@@ -711,9 +712,26 @@ function hideMainForCapture() {
 
 function restoreMainAfterCapture() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  suppressTaskbarCapture = true;
+  wasMinimizedForTaskbarCamera = false;
   mainWindow.setAlwaysOnTop(true);
   mainWindow.show();
   mainWindow.focus();
+  setTimeout(() => { suppressTaskbarCapture = false; }, 600);
+}
+
+function openCaptureFromTaskbar() {
+  if (suppressTaskbarCapture || !wasMinimizedForTaskbarCamera) return false;
+  wasMinimizedForTaskbarCamera = false;
+  if (!isAppUnlocked()) return false;
+  if (isScreenshotMode) {
+    hideMainForCapture();
+    if (selectionWindow && !selectionWindow.isDestroyed()) selectionWindow.focus();
+    return true;
+  }
+  hideMainForCapture();
+  startScreenshotCapture();
+  return true;
 }
 
 function createCaptureBrowserWindow(extraOptions = {}) {
@@ -843,24 +861,16 @@ function createMainWindow(options = {}) {
 
   // Listen for window minimize/restore events
   mainWindow.on('minimize', () => {
-    wasMinimizedForTaskbarCamera = false;
+    wasMinimizedForTaskbarCamera = true;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('window-minimized');
     }
   });
   
   mainWindow.on('restore', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (isScreenshotMode) {
-        hideMainForCapture();
-        if (selectionWindow && !selectionWindow.isDestroyed()) {
-          selectionWindow.focus();
-        }
-        return;
-      }
-      wasMinimizedForTaskbarCamera = false;
-      mainWindow.webContents.send('window-restored');
-    }
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (openCaptureFromTaskbar()) return;
+    mainWindow.webContents.send('window-restored');
   });
   
   mainWindow.on('show', () => {
