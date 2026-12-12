@@ -1,6 +1,6 @@
 {
   "name": "tilbi",
-  "version": "1.1.18",
+  "version": "1.1.19",
   "description": "Tilbi clipboard manager",
   "main": "index.js",
   "scripts": {
@@ -100,6 +100,10 @@
         {
           "from": "icons/icon.ico",
           "to": "icons/icon.ico"
+        },
+        {
+          "from": "coupons-catalog.json",
+          "to": "coupons-catalog.json"
         }
       ]
     },

@@ -34,6 +34,8 @@ copy /Y "popup.html" "%STAGE%\"
 copy /Y "electron-package.json" "%STAGE%\package.json"
 copy /Y "subscription.js" "%STAGE%\" 2>nul
 copy /Y "coupons-catalog.json" "%STAGE%\" 2>nul
+if not exist "dist\win-unpacked\resources" mkdir "dist\win-unpacked\resources"
+copy /Y "coupons-catalog.json" "dist\win-unpacked\resources\coupons-catalog.json"
 copy /Y "*.html" "%STAGE%\"
 copy /Y "*.js" "%STAGE%\"
 copy /Y "*.svg" "%STAGE%\" 2>nul

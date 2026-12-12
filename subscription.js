@@ -7,9 +7,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { app } = require('electron');
 const os = require('os');
-const { licenseStore: store, migrateFromClipboardStore } = require('./license-store');
+const { licenseStore: store, migrateFromClipboardStore, readDurableCoupon, writeDurableCoupon } = require('./license-store');
 
 migrateFromClipboardStore();
 
@@ -260,34 +259,69 @@ function addMonths(date, months) {
 }
 
 function catalogPaths() {
-  const names = ['coupons-catalog.json'];
-  const roots = [
-    __dirname,
-    process.cwd(),
-    app && app.isPackaged && process.resourcesPath ? process.resourcesPath : null,
-    app && app.isPackaged && process.resourcesPath
-      ? path.join(process.resourcesPath, 'app.asar.unpacked')
-      : null,
-  ].filter(Boolean);
-  return roots.map((root) => path.join(root, names[0]));
+  const files = [
+    path.join(__dirname, 'coupons-catalog.json'),
+    path.join(process.cwd(), 'coupons-catalog.json'),
+  ];
+  if (process.resourcesPath) {
+    files.push(path.join(process.resourcesPath, 'coupons-catalog.json'));
+    files.push(path.join(process.resourcesPath, 'app.asar', 'coupons-catalog.json'));
+    files.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'coupons-catalog.json'));
+  }
+  return files;
 }
 
 function loadCouponCatalog() {
   for (const file of catalogPaths()) {
     try {
-      if (!fs.existsSync(file)) continue;
       const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (data && Array.isArray(data.codes)) return data.codes;
+      if (data && Array.isArray(data.codes) && data.codes.length) return data.codes;
     } catch (_) {}
   }
   return [];
 }
 
+function couponStillValid(local) {
+  return !!(local && local.expiresAt && new Date(local.expiresAt).getTime() > Date.now());
+}
+
+function monthsForPlan(planType) {
+  if (planType === 'coupon_1y') return 12;
+  if (planType === 'coupon_6m') return 6;
+  if (planType === 'coupon_3m') return 3;
+  if (planType === 'coupon_1m') return 1;
+  return 0;
+}
+
 function getLocalCouponState() {
-  const local = store.get('localCoupon');
-  if (!local || !local.expiresAt) return null;
-  if (new Date(local.expiresAt).getTime() <= Date.now()) return null;
-  return local;
+  let fromStore = null;
+  try { fromStore = store.get('localCoupon'); } catch (_) {}
+  const fromDisk = readDurableCoupon();
+  const candidates = [fromStore, fromDisk].filter(couponStillValid);
+  if (!candidates.length) {
+    let cached = null;
+    try { cached = store.get('subscriptionStatus'); } catch (_) {}
+    const months = cached ? monthsForPlan(cached.planType) : 0;
+    if (cached && cached.valid && months && new Date(cached.expiresAt).getTime() > Date.now()) {
+      const repaired = {
+        planType: cached.planType,
+        startedAt: cached.lastValidatedAt || new Date().toISOString(),
+        expiresAt: cached.expiresAt,
+        durationMonths: months,
+      };
+      try { store.set('localCoupon', repaired); } catch (_) {}
+      writeDurableCoupon(repaired);
+      return repaired;
+    }
+    return null;
+  }
+  candidates.sort((a, b) => new Date(b.expiresAt).getTime() - new Date(a.expiresAt).getTime());
+  const best = candidates[0];
+  if (!couponStillValid(fromStore) || fromStore.expiresAt !== best.expiresAt) {
+    try { store.set('localCoupon', best); } catch (_) {}
+    writeDurableCoupon(best);
+  }
+  return best;
 }
 
 function localSubscriptionResponse() {
@@ -312,16 +346,17 @@ function rememberLocalCoupon(months) {
   const expiresAt = addMonths(startFrom > now ? startFrom : now, months).toISOString();
   const planType = LOCAL_PLAN[months] || 'coupon_1m';
   const local = { planType, startedAt, expiresAt, durationMonths: months };
-  store.set('localCoupon', local);
-  store.set('subscriptionStatus', {
+  try { store.set('localCoupon', local); } catch (_) {}
+  writeDurableCoupon(local);
+  try { store.set('subscriptionStatus', {
     valid: true,
     planType,
     expiresAt,
     cancelAtPeriodEnd: true,
     lastValidatedAt: now.toISOString(),
     lastValidatedOnline: true,
-  });
-  store.set('lastValidationTime', Date.now());
+  }); } catch (_) {}
+  try { store.set('lastValidationTime', Date.now()); } catch (_) {}
   return local;
 }
 
@@ -331,19 +366,33 @@ function redeemCouponLocally(rawCode) {
     return { success: false, error: 'Invalid coupon code' };
   }
   const hash = hashCouponCode(code);
+  const catalog = loadCouponCatalog();
   const redeemed = store.get('redeemedCouponHashes') || [];
   if (redeemed.includes(hash)) {
-    return { success: false, error: 'You already redeemed this coupon' };
+    const existing = getLocalCouponState();
+    if (existing) {
+      return {
+        success: true,
+        message: 'This coupon is already saved on this computer.',
+        coupon: { durationMonths: existing.durationMonths, planType: existing.planType },
+        subscription: localSubscriptionResponse(),
+      };
+    }
   }
-  const match = loadCouponCatalog().find((row) => row && row.h === hash);
+  const match = catalog.find((row) => row && row.h === hash);
   if (!match) {
+    if (!catalog.length) {
+      return { success: false, error: 'Coupon list is missing on this Tilbi. Use Check for Updates, then redeem again.' };
+    }
     return { success: false, error: 'Coupon not found' };
   }
   const months = Number(match.m);
   if (![1, 3, 6, 12].includes(months)) {
     return { success: false, error: 'Coupon not found' };
   }
-  store.set('redeemedCouponHashes', redeemed.concat(hash));
+  if (!redeemed.includes(hash)) {
+    try { store.set('redeemedCouponHashes', redeemed.concat(hash)); } catch (_) {}
+  }
   const local = rememberLocalCoupon(months);
   const label = months === 12 ? '1 year' : months === 1 ? '1 month' : `${months} months`;
   return {
@@ -551,7 +600,7 @@ async function getSubscriptionStatus() {
       method: 'GET',
     });
     
-    if (response.subscription) {
+    if (response.subscription && !localSub) {
       store.set('subscriptionStatus', {
         valid: response.subscription.status === 'active',
         planType: response.subscription.planType,
@@ -559,8 +608,9 @@ async function getSubscriptionStatus() {
         cancelAtPeriodEnd: response.subscription.cancelAtPeriodEnd
       });
     }
-    
-    return response.subscription ? response : { subscription: localSub };
+
+    if (localSub) return { subscription: localSub };
+    return response.subscription ? response : { subscription: null };
   } catch (error) {
     console.error('Get subscription error:', error);
     return { subscription: localSub, error: error.message };
@@ -568,11 +618,23 @@ async function getSubscriptionStatus() {
 }
 
 // Create subscription checkout — provider: 'stripe' | 'paypal'
+function notifyServerOfCoupon(code) {
+  if (!getAuthToken()) return;
+  authRequest('/api/coupon/redeem', {
+    method: 'POST',
+    body: { code },
+  }).catch(() => {});
+}
+
 async function redeemCoupon(code) {
-  const token = getAuthToken();
-  if (!token) {
-    return redeemCouponLocally(code);
+  const localResult = redeemCouponLocally(code);
+  if (localResult.success) {
+    notifyServerOfCoupon(code);
+    return localResult;
   }
+
+  const token = getAuthToken();
+  if (!token) return localResult;
 
   try {
     await refreshSession();
