@@ -82,6 +82,36 @@
       border-bottom: 1px solid rgba(139, 92, 246, 0.5);
       -webkit-app-region: drag;
       flex-shrink: 0;
+      gap: 12px;
+    }
+
+    .header-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+
+    .header-zoom {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .header-zoom .tool-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      justify-content: center;
+      font-size: 18px;
+      background: transparent;
+    }
+
+    #zoomLabel {
+      font-size: 12px;
+      min-width: 44px;
+      text-align: center;
+      color: #fff;
     }
     
     .window-controls {
@@ -128,17 +158,50 @@
     }
 
     .tool-btn {
+      position: relative;
       background: #5b21b6;
       border: none;
       color: #ffffff;
-      padding: 8px 12px;
+      width: 36px;
+      height: 36px;
+      padding: 0;
       cursor: pointer;
       border-radius: 4px;
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
       font-size: 12px;
       transition: background 0.2s;
+    }
+
+    .tool-label {
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 6px);
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    .tool-btn:hover .tool-label,
+    .color-picker-container:hover .tool-label,
+    .thickness-control:hover .tool-label,
+    .action-btn:hover .tool-label {
+      opacity: 1;
+    }
+
+    .toolbar .tool-btn:first-child .tool-label {
+      left: 0;
+      transform: none;
     }
 
     .tool-btn:hover:not(:disabled) {
@@ -159,15 +222,11 @@
     }
 
     .color-picker-container {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 0 8px;
-    }
-
-    .color-picker-label {
-      font-size: 12px;
-      color: #e0e7ff;
     }
 
     .color-input {
@@ -180,15 +239,11 @@
     }
 
     .thickness-control {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 0 8px;
-    }
-
-    .thickness-label {
-      font-size: 12px;
-      color: #e0e7ff;
     }
 
     .thickness-slider {
@@ -271,10 +326,13 @@
     }
 
     .action-btn {
+      position: relative;
       background: #1e40af;
       color: white;
       border: none;
-      padding: 10px 20px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
       cursor: pointer;
       border-radius: 6px;
       font-size: 14px;
@@ -282,7 +340,12 @@
       transition: background 0.2s;
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+    }
+
+    .action-btn .tool-label {
+      top: auto;
+      bottom: calc(100% + 6px);
     }
 
     .action-btn:hover {
@@ -393,70 +456,70 @@
       <img src="icons/32x32.png" alt="Tilbi" style="width:16px;height:16px;object-fit:contain;"/>
       Tilbi Editor
     </div>
-    <div class="window-controls">
+    <div class="header-tools">
+      <div class="header-zoom">
+        <button class="tool-btn" id="zoomOutBtn" type="button">−<span class="tool-label">Zoom out</span></button>
+        <span id="zoomLabel">100%</span>
+        <button class="tool-btn" id="zoomInBtn" type="button">+<span class="tool-label">Zoom in</span></button>
+      </div>
       <button class="window-btn close" id="closeBtn">×</button>
     </div>
   </div>
 
   <div class="toolbar">
-    <button class="tool-btn active" id="rectBtn" title="Rectangle">
+    <button class="tool-btn active" id="rectBtn" type="button">
       <i class="material-icons">crop_square</i>
-      Rect
+      <span class="tool-label">Rect</span>
     </button>
-    <button class="tool-btn" id="circleBtn" title="Circle">
+    <button class="tool-btn" id="circleBtn" type="button">
       <i class="material-icons">radio_button_unchecked</i>
-      Circle
+      <span class="tool-label">Circle</span>
     </button>
-    <button class="tool-btn" id="arrowBtn" title="Arrow">
+    <button class="tool-btn" id="arrowBtn" type="button">
       <i class="material-icons">arrow_right_alt</i>
-      Arrow
+      <span class="tool-label">Arrow</span>
     </button>
-    <button class="tool-btn" id="textBtn" title="Text">
+    <button class="tool-btn" id="textBtn" type="button">
       <i class="material-icons">text_fields</i>
-      Text
+      <span class="tool-label">Text</span>
     </button>
     
-    <button class="tool-btn" id="lineBtn" title="Line">
+    <button class="tool-btn" id="lineBtn" type="button">
       <i class="material-icons">remove</i>
-      Line
+      <span class="tool-label">Line</span>
     </button>
 
-    <button class="tool-btn" id="penBtn" title="Free Draw">
+    <button class="tool-btn" id="penBtn" type="button">
       <i class="material-icons">brush</i>
-      Draw
+      <span class="tool-label">Draw</span>
     </button>
     
     <div class="color-picker-container">
-      <span class="color-picker-label">Color:</span>
       <input type="color" id="colorPicker" class="color-input" value="#ff0000">
+      <span class="tool-label">Color</span>
     </div>
 
     <div class="thickness-control">
-      <span class="thickness-label">Size:</span>
       <input type="range" id="thicknessSlider" class="thickness-slider" min="1" max="20" value="3">
       <span id="thicknessValue">3</span>
+      <span class="tool-label">Size</span>
     </div>
 
     <div class="thickness-control" id="textSizeControl" style="display: none;">
-      <span class="thickness-label">Text Size:</span>
       <input type="range" id="textSizeSlider" class="thickness-slider" min="12" max="72" value="24">
       <span id="textSizeValue">24</span>
+      <span class="tool-label">Text size</span>
     </div>
 
-    <button class="tool-btn" id="undoBtn" title="Back (undo last step)" disabled>
+    <button class="tool-btn" id="undoBtn" type="button" disabled>
       <i class="material-icons">undo</i>
+      <span class="tool-label">Undo</span>
     </button>
 
-    <button class="tool-btn" id="clearBtn" title="Clear All">
+    <button class="tool-btn" id="clearBtn" type="button">
       <i class="material-icons">clear_all</i>
+      <span class="tool-label">Clear</span>
     </button>
-
-    <div class="thickness-control toolbar-zoom">
-      <span class="thickness-label">Zoom:</span>
-      <button class="tool-btn" id="zoomOutBtn" title="Zoom out">−</button>
-      <span id="zoomLabel" style="font-size:12px;min-width:44px;text-align:center;color:#fff;">100%</span>
-      <button class="tool-btn" id="zoomInBtn" title="Zoom in">+</button>
-    </div>
   </div>
 
   <div class="main-content">
@@ -466,9 +529,9 @@
   </div>
 
   <div class="actions">
-    <button class="action-btn cancel" id="cancelBtn">
+    <button class="action-btn cancel" id="cancelBtn" type="button">
       <i class="material-icons">close</i>
-      Cancel
+      <span class="tool-label">Cancel</span>
     </button>
     <div class="actions-share-wrap">
       <div id="shareMenu" class="share-menu">
@@ -487,16 +550,16 @@
       </div>
       <button class="action-btn share" id="shareBtn" type="button">
         <i class="material-icons">share</i>
-        Share
+        <span class="tool-label">Share</span>
       </button>
     </div>
     <button class="action-btn copy" id="copyBtn" type="button">
       <i class="material-icons">content_copy</i>
-      Copy
+      <span class="tool-label">Copy</span>
     </button>
-    <button class="action-btn" id="saveBtn">
+    <button class="action-btn" id="saveBtn" type="button">
       <i class="material-icons">save</i>
-      Save
+      <span class="tool-label">Save</span>
     </button>
   </div>
 
