@@ -1,6 +1,6 @@
 {
   "name": "tilbi",
-  "version": "1.1.14",
+  "version": "1.1.15",
   "description": "Tilbi clipboard manager",
   "main": "index.js",
   "publish": {

@@ -515,7 +515,7 @@
     let canvas = document.getElementById('canvas');
     let ctx = canvas.getContext('2d');
     let viewZoom = 1;
-    const MIN_ZOOM = 0.25;
+    const MIN_ZOOM = 0.08;
     const MAX_ZOOM = 4;
 
     function applyViewZoom() {
@@ -1330,22 +1330,25 @@
       originalImage.onload = () => {
         const canvasContainer = document.querySelector('.canvas-container');
         const containerWidth = canvasContainer.clientWidth - 40;
-        const containerHeight = canvasContainer.clientHeight - 40;
-        const imageWidth = originalImage.width;
-        const imageHeight = originalImage.height;
-        const targetWidth = containerWidth * 0.9;
-        const targetHeight = containerHeight * 0.9;
-        const scale = Math.min(targetWidth / imageWidth, targetHeight / imageHeight);
-        const finalWidth = Math.max(1, Math.round(imageWidth * scale));
-        const finalHeight = Math.max(1, Math.round(imageHeight * scale));
-
-        canvas.width = finalWidth;
-        canvas.height = finalHeight;
-        viewZoom = 1;
-        applyViewZoom();
-        ctx.imageSmoothingEnabled = true;
+        const imageWidth = originalImage.naturalWidth || originalImage.width;
+        const imageHeight = originalImage.naturalHeight || originalImage.height;
+        let canvasWidth = Math.max(1, imageWidth);
+        let canvasHeight = Math.max(1, imageHeight);
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
+        if (canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
+          const edgeScale = Math.min(1, 16384 / Math.max(canvasWidth, canvasHeight));
+          canvasWidth = Math.max(1, Math.round(imageWidth * edgeScale));
+          canvasHeight = Math.max(1, Math.round(imageHeight * edgeScale));
+          canvas.width = canvasWidth;
+          canvas.height = canvasHeight;
+        }
+        ctx.imageSmoothingEnabled = canvasWidth !== imageWidth;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(originalImage, 0, 0, finalWidth, finalHeight);
+        ctx.drawImage(originalImage, 0, 0, canvas.width, canvas.height);
+        const fit = containerWidth > 0 ? containerWidth / canvasWidth : 1;
+        viewZoom = Math.min(1, Math.max(MIN_ZOOM, fit));
+        applyViewZoom();
 
         if (shapes.length > 0) {
           redraw();
