@@ -6248,7 +6248,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
     };
 
     const computeReminderDate = (item) => {
-      const baseDate = addDays(plannerTodayStart, item.offset || 0);
+      const baseDate = plannerItemDate(item);
       const timeString = item.rawTime && item.rawTime.trim() ? item.rawTime : (item.time || '');
       const { hour, minute } = parseTimeValue(timeString);
       const reminderDate = new Date(baseDate);
@@ -6256,16 +6256,22 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       return reminderDate;
     };
 
+    const REMINDER_GRACE_MS = 60 * 1000;
+
     const scheduleReminder = (item) => {
       if (!item || !item.reminder) return;
       const reminderDate = computeReminderDate(item);
       const delay = reminderDate.getTime() - Date.now();
-      if (delay <= 0) return;
       const key = `${item.title}-${reminderDate.getTime()}`;
+      if (delay <= 0) {
+        reminderFired.add(key);
+        return;
+      }
       if (reminderTimers.has(key)) return;
       const timer = setTimeout(() => {
         reminderTimers.delete(key);
         reminderFired.add(key);
+        if (Date.now() - reminderDate.getTime() > REMINDER_GRACE_MS) return;
         showReminderToast(item, reminderDate);
       }, delay);
       reminderTimers.set(key, timer);
@@ -6279,10 +6285,9 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
           .forEach(item => {
             const d = computeReminderDate(item);
             const key = `${item.title}-${d.getTime()}`;
-            if (now >= d.getTime() && !reminderFired.has(key)) {
-              reminderFired.add(key);
-              showReminderToast(item, d);
-            }
+            if (reminderFired.has(key) || d.getTime() > now) return;
+            reminderFired.add(key);
+            if (now - d.getTime() <= REMINDER_GRACE_MS) showReminderToast(item, d);
           });
       } catch (_) {}
     };
@@ -6312,8 +6317,29 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       return `${date.getFullYear()}-${month}-${day}`;
     };
 
+    const plannerItemDate = (item) => {
+      if (item && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
+        const parts = item.date.split('-').map(Number);
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+      }
+      return addDays(plannerTodayStart, (item && item.offset) || 0);
+    };
+
+    const stampPlannerDates = () => {
+      let changed = false;
+      Object.values(plannerItems).forEach((items) => {
+        if (!Array.isArray(items)) return;
+        items.forEach((item) => {
+          if (!item || item.date) return;
+          item.date = getDateKey(addDays(plannerTodayStart, item.offset || 0));
+          changed = true;
+        });
+      });
+      if (changed) persistPlannerItems();
+    };
+
     const renderPlannerListItem = (item, section, index) => {
-      const targetDate = addDays(plannerTodayStart, item.offset || 0);
+      const targetDate = plannerItemDate(item);
       const dateLabel = targetDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
       const metaParts = [dateLabel];
       if (item.time) metaParts.push(item.time);
@@ -6364,7 +6390,11 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
         highlights.get(key).add(type);
       };
       const registerList = (items = []) => {
-        items.forEach(item => addHighlight(item.offset || 0, item.type || 'task'));
+        items.forEach(item => {
+          const when = plannerItemDate(item);
+          const offset = Math.round((when.getTime() - plannerTodayStart.getTime()) / msPerDay);
+          addHighlight(offset, item.type || 'task');
+        });
       };
       registerList(plannerItems.week);
       registerList(plannerItems.month);
@@ -6428,6 +6458,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
         title,
         icon: category.icon,
         type: reminderEnabled ? 'reminder' : category.type,
+        date: getDateKey(selectedDateStart),
         offset: diffDays,
         time: formattedTime,
         rawTime: timeValue,
@@ -6444,6 +6475,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
           title,
           icon: 'notifications_active',
           type: 'reminder',
+          date: getDateKey(selectedDateStart),
           offset: diffDays,
           time: formattedTime,
           rawTime: timeValue,
@@ -6641,7 +6673,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       const allItems = getAllPlannerItems();
 
       const toTimestamp = (item) => {
-        const base = addDays(plannerTodayStart, item.offset || 0);
+        const base = plannerItemDate(item);
         const timeStr = (item.rawTime && item.rawTime.trim()) ? item.rawTime : (item.time || '23:59');
         const { hour, minute } = parseTimeValue(timeStr);
         const d = new Date(base);
@@ -6667,7 +6699,10 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
 
       // Attach section/index info
       const weekItems = allItems
-        .filter(i => (i.offset ?? 0) >= 0 && (i.offset ?? 0) <= 6)
+        .filter(i => {
+          const offset = Math.round((plannerItemDate(i).getTime() - plannerTodayStart.getTime()) / msPerDay);
+          return offset >= 0 && offset <= 6;
+        })
         .map(item => {
           const { section, index } = findItemSection(item);
           return { item, section, index };
@@ -6676,7 +6711,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
 
       const monthItems = allItems
         .filter(i => {
-          const d = addDays(plannerTodayStart, i.offset || 0);
+          const d = plannerItemDate(i);
           return d.getFullYear() === plannerTodayStart.getFullYear() && d.getMonth() === plannerTodayStart.getMonth();
         })
         .map(item => {
@@ -6709,7 +6744,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       const matches = [];
       const checkList = (items, sectionKey) => {
         items.forEach(item => {
-          const itemDate = addDays(plannerTodayStart, item.offset || 0);
+          const itemDate = plannerItemDate(item);
           if (getDateKey(itemDate) === key) {
             matches.push({ ...item, section: sectionKey });
           }
@@ -6949,6 +6984,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
         });
       }
 
+      stampPlannerDates();
       scheduleExistingReminders();
       startReminderPolling();
       // Pre-warm audio on first user interaction to satisfy autoplay policies (multiple event types)
