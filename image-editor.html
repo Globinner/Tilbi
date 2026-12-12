@@ -99,12 +99,11 @@
     }
 
     .header-zoom .tool-btn {
-      width: 32px;
-      height: 32px;
+      width: 36px;
+      height: 36px;
       padding: 0;
       justify-content: center;
       font-size: 18px;
-      background: transparent;
     }
 
     #zoomLabel {
@@ -457,11 +456,6 @@
       Tilbi Editor
     </div>
     <div class="header-tools">
-      <div class="header-zoom">
-        <button class="tool-btn" id="zoomOutBtn" type="button">−<span class="tool-label">Zoom out</span></button>
-        <span id="zoomLabel">100%</span>
-        <button class="tool-btn" id="zoomInBtn" type="button">+<span class="tool-label">Zoom in</span></button>
-      </div>
       <button class="window-btn close" id="closeBtn">×</button>
     </div>
   </div>
@@ -497,6 +491,12 @@
     <div class="color-picker-container">
       <input type="color" id="colorPicker" class="color-input" value="#ff0000">
       <span class="tool-label">Color</span>
+    </div>
+
+    <div class="header-zoom">
+      <button class="tool-btn" id="zoomOutBtn" type="button">−<span class="tool-label">Zoom out</span></button>
+      <span id="zoomLabel">100%</span>
+      <button class="tool-btn" id="zoomInBtn" type="button">+<span class="tool-label">Zoom in</span></button>
     </div>
 
     <div class="thickness-control">
