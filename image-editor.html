@@ -203,6 +203,12 @@
       transform: none;
     }
 
+    .toolbar-zoom .tool-btn:last-child .tool-label {
+      left: auto;
+      right: 0;
+      transform: none;
+    }
+
     .tool-btn:hover:not(:disabled) {
       background: #6d28d9;
     }
@@ -281,6 +287,7 @@
 
     .toolbar-zoom {
       margin-left: auto;
+      padding-left: 12px;
     }
 
     #canvas {
@@ -493,12 +500,6 @@
       <span class="tool-label">Color</span>
     </div>
 
-    <div class="header-zoom">
-      <button class="tool-btn" id="zoomOutBtn" type="button">−<span class="tool-label">Zoom out</span></button>
-      <span id="zoomLabel">100%</span>
-      <button class="tool-btn" id="zoomInBtn" type="button">+<span class="tool-label">Zoom in</span></button>
-    </div>
-
     <div class="thickness-control">
       <input type="range" id="thicknessSlider" class="thickness-slider" min="1" max="20" value="3">
       <span id="thicknessValue">3</span>
@@ -520,6 +521,12 @@
       <i class="material-icons">clear_all</i>
       <span class="tool-label">Clear</span>
     </button>
+
+    <div class="header-zoom toolbar-zoom">
+      <button class="tool-btn" id="zoomOutBtn" type="button">−<span class="tool-label">Zoom out</span></button>
+      <span id="zoomLabel">100%</span>
+      <button class="tool-btn" id="zoomInBtn" type="button">+<span class="tool-label">Zoom in</span></button>
+    </div>
   </div>
 
   <div class="main-content">
