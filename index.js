@@ -519,17 +519,21 @@ function runDownloadedInstallerAndQuit() {
   for (const installerPath of candidates) {
     if (!fs.existsSync(installerPath)) continue;
     const safePath = String(installerPath).replace(/'/g, "''");
+    const tilbiExe = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tilbi', 'Tilbi.exe').replace(/'/g, "''");
     const command = [
       'try {',
       `  Start-Process -FilePath '${safePath}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS','/FORCECLOSEAPPLICATIONS','/NORESTART' -Verb RunAs -Wait`,
+      '  Start-Sleep -Seconds 2',
+      `  if (Test-Path '${tilbiExe}') { Start-Process -FilePath '${tilbiExe}' }`,
       '} catch {',
       '  exit 1',
       '}'
     ].join(' ');
-    spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+    // `start` breaks the process tree so the installer's taskkill cannot kill this script before it reopens Tilbi.
+    spawn('cmd.exe', ['/c', 'start', '', '/min', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {
       detached: true,
       stdio: 'ignore',
-      windowsHide: false
+      windowsHide: true
     }).unref();
     sendUpdateStatus(
       'available',
@@ -541,9 +545,19 @@ function runDownloadedInstallerAndQuit() {
   return false;
 }
 
-// Prevent multiple instances of the app
-const gotTheLock = app.requestSingleInstanceLock();
-if (!gotTheLock) {
+// Prevent multiple instances. After an update the old process may still be exiting,
+// so wait and take over instead of quitting — that quit was leaving Tilbi closed.
+function waitForSingleInstanceLock() {
+  if (app.requestSingleInstanceLock()) return true;
+  const shared = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    Atomics.wait(shared, 0, 0, 500);
+    if (app.requestSingleInstanceLock()) return true;
+  }
+  return false;
+}
+if (!waitForSingleInstanceLock()) {
   console.log('Another instance is already running. Exiting.');
   app.quit();
   return;
@@ -3215,7 +3229,11 @@ ipcMain.handle('subscription-create', async (event, { planType, provider = 'stri
 });
 
 ipcMain.handle('subscription-redeem-coupon', async (event, { code }) => {
-  return await subscription.redeemCoupon(code);
+  const result = await subscription.redeemCoupon(code);
+  if (result && result.success) {
+    try { await refreshAppAccess(); } catch (_) {}
+  }
+  return result;
 });
 
 ipcMain.handle('subscription-confirm-paypal', async (event, { subscriptionId }) => {

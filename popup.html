@@ -3849,6 +3849,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
       box-sizing: border-box;
     }
     #license-paywall.is-visible { display: block; }
+    #license-paywall .billing-update-row { display: none !important; }
     .license-paywall-inner { max-width: 560px; margin: 0 auto; color: #ffffff; }
     .license-paywall-inner h2 {
       color: #ffffff;
@@ -8711,11 +8712,14 @@ searchInput.disabled = true;
           return;
         }
         if (codeEl) codeEl.value = '';
-        setBillingMessage(result.message || 'Coupon redeemed.', 'ok');
+        applyLicenseAccess({
+          allowed: true,
+          source: 'subscription',
+          reason: null,
+          planType: result.coupon && result.coupon.planType,
+        });
+        setBillingMessage(result.message || 'Coupon saved on this computer.', 'ok');
         await refreshBillingUI();
-        if (typeof refreshLicenseAccess === 'function') {
-          refreshLicenseAccess().catch(() => {});
-        }
       } catch (err) {
         setBillingMessage((err && err.message) || 'Coupon redeem failed. Is the billing server running?', 'error');
       } finally {
@@ -8745,13 +8749,17 @@ searchInput.disabled = true;
       }
     });
 
+    let lastAccessAllowed = false;
+
     function applyLicenseAccess(access) {
       const paywall = document.getElementById('license-paywall');
       const reasonEl = document.getElementById('license-paywall-reason');
       const banner = document.getElementById('license-trial-banner');
-      if (!access) return;
+      if (!access || access.source === 'pending') return;
 
       const allowed = !!access.allowed;
+      if (!allowed && lastAccessAllowed) return;
+      lastAccessAllowed = allowed;
       document.body.classList.toggle('license-locked', !allowed);
       if (paywall) {
         paywall.classList.toggle('is-visible', !allowed);
@@ -8783,11 +8791,13 @@ searchInput.disabled = true;
         if (typeof refreshBillingUI === 'function') await refreshBillingUI();
         return access;
       } catch (err) {
-        applyLicenseAccess({
-          allowed: false,
-          source: 'error',
-          reason: (err && err.message) || 'Could not verify license.',
-        });
+        if (!lastAccessAllowed) {
+          applyLicenseAccess({
+            allowed: false,
+            source: 'error',
+            reason: (err && err.message) || 'Could not verify license.',
+          });
+        }
         return null;
       }
     }

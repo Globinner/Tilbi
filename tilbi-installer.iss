@@ -3,7 +3,7 @@
 ; REQUIRED: Run 'npm run build' first to create dist\win-unpacked\
 
 #define MyAppName "Tilbi"
-#define MyAppVersion "1.1.19"
+#define MyAppVersion "1.1.20"
 #define MyAppPublisher "Globinner"
 #define MyAppURL "https://www.globinner.com"
 #define MyAppExeName "Tilbi.exe"
@@ -112,6 +112,7 @@ begin
     if DirExists(LooseApp) then
       DelTree(LooseApp, True, True, True);
 
+    Exec(ExpandConstant('{app}\{#MyAppExeName}'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
     Desktop := ExpandConstant('{autodesktop}');
     BadNames := ['Tilbi.exe - Shortcut.lnk', '{#MyAppExeName} - Shortcut.lnk', 'Tilbi.exe.lnk', 'Loginner.lnk', 'Loginner.exe - Shortcut.lnk'];
     for I := 0 to GetArrayLength(BadNames) - 1 do

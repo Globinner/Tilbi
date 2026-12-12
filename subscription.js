@@ -459,6 +459,17 @@ async function evaluateAccess() {
         planType: null,
       };
     }
+    const savedAfterCheck = getLocalCouponState();
+    if (savedAfterCheck) {
+      return {
+        allowed: true,
+        source: 'subscription',
+        reason: null,
+        trial,
+        account,
+        planType: savedAfterCheck.planType,
+      };
+    }
     return {
       allowed: false,
       source: result && result.requiresOnline ? 'offline-expired' : 'unpaid',
@@ -479,6 +490,18 @@ async function evaluateAccess() {
       trial,
       account,
       planType: null,
+    };
+  }
+
+  const savedAtEnd = getLocalCouponState();
+  if (savedAtEnd) {
+    return {
+      allowed: true,
+      source: 'subscription',
+      reason: null,
+      trial,
+      account,
+      planType: savedAtEnd.planType,
     };
   }
 
@@ -521,7 +544,7 @@ async function validateLicense() {
       
       // Store last successful validation timestamp
       store.set('lastValidationTime', Date.now());
-    } else {
+    } else if (!getLocalCouponState()) {
       store.set('subscriptionStatus', {
         valid: false,
         reason: response.reason,
