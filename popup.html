@@ -4329,6 +4329,10 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
     /* Timer spacing: separate project name from timer display */
     #current-project-display {
       margin-bottom: 8px !important;
+      cursor: pointer;
+    }
+    #loginner-settings-overlay .billing-section {
+      display: none !important;
     }
     #loginner-timer-row {
       margin-top: 0 !important;
@@ -4679,7 +4683,7 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
             <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.2); background: #1e3a8a;">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span class="material-icons" style="color: white; font-size: 18px;">settings</span>
-                <h2 style="color: white; font-weight: bold; font-size: 14px; margin: 0;">Settings</h2>
+                <h2 id="loginner-settings-title" style="color: white; font-weight: bold; font-size: 14px; margin: 0;">Loginner settings</h2>
               </div>
               <button type="button" id="loginner-settings-close" style="-webkit-app-region: no-drag; pointer-events: auto;">✕</button>
             </div>
@@ -8953,15 +8957,12 @@ searchInput.disabled = true;
 
     const headerSettings = document.getElementById('headerSettings');
     if (headerSettings) {
+      headerSettings.title = 'Tilbi settings';
       headerSettings.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (document.body.classList.contains('license-locked')) {
-          showPreferences();
-          return;
-        }
-        if (typeof showSettingsModal === 'function') showSettingsModal();
-        else showPreferences();
+        if (typeof closeSettingsModal === 'function') closeSettingsModal();
+        showPreferences();
       };
     }
 
@@ -13467,9 +13468,10 @@ searchInput.disabled = true;
         // Get current selected project to preserve selection
         const currentProject = currentSession && currentSession.project ? currentSession.project : '';
         
-        content.innerHTML = `
-            ${(typeof getBillingSectionHtml === 'function' ? getBillingSectionHtml() : (typeof window.getBillingSectionHtml === 'function' ? window.getBillingSectionHtml() : ''))}
+        const settingsTitle = document.getElementById('loginner-settings-title');
+        if (settingsTitle) settingsTitle.textContent = 'Loginner settings';
 
+        content.innerHTML = `
             <!-- Select Project Section -->
             <div style="margin-bottom: 12px; border: 1px solid rgba(59,130,246,0.4); border-radius: 10px; padding: 10px; width: 100%; box-sizing: border-box;">
               <div style="color: white; font-weight: bold; margin-bottom: 8px; font-size: 14px;">Select Project</div>
