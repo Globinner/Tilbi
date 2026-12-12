@@ -5873,6 +5873,13 @@ body[data-theme="midnight"] .planner-day-popover .empty-state .material-icons {
             e.preventDefault();
             e.stopPropagation();
             const id = del.getAttribute('data-vault-delete');
+            const vault = savedVaultState.vaults.find((v) => v.id === id);
+            const name = vault && vault.name ? String(vault.name) : 'this group';
+            const count = vault && Array.isArray(vault.contents) ? vault.contents.length : 0;
+            const itemNote = count
+              ? ' The ' + count + ' saved item' + (count === 1 ? '' : 's') + ' in it will be removed.'
+              : '';
+            if (!confirm('Are you sure you want to delete "' + name + '"?' + itemNote)) return;
             savedVaultState.vaults = savedVaultState.vaults.filter((v) => v.id !== id);
             if (savedVaultState.activeId === id) savedVaultState.activeId = null;
             ensureActiveVault();
